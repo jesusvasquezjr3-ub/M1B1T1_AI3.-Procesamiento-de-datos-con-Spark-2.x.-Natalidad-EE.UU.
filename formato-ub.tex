@@ -1,0 +1,87 @@
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=27mm]{geometry}
+\usepackage{babel}
+\babelprovide[main,import]{spanish}
+\usepackage{microtype}
+\usepackage{csquotes}
+\usepackage{amsmath}
+\usepackage{acronym}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[unicode]{hyperref}
+
+\addto\captionsspanish{\renewcommand{\tablename}{Tabla}\renewcommand{\lstlistingname}{Código}\renewcommand{\refname}{Bibliografía}}
+
+\definecolor{azulub}{HTML}{19405A}
+\definecolor{tintaub}{HTML}{414B52}
+\hypersetup{colorlinks=true,linkcolor=azulub,urlcolor=azulub,citecolor=azulub}
+\newcommand{\tituloinforme}{Título del informe}
+\newcommand*{\subtituloinforme}{}
+\newcommand{\autorinforme}{Autoría reservada}
+\newcommand{\programainforme}{Posgrado de la Universitat de Barcelona}
+\newcommand{\logoportada}{logo-il3-ub.png}
+\newcommand{\moduloinforme}{Módulo o asignatura}
+\newcommand{\fechainforme}{Fecha de entrega}
+\newcommand*{\estadoinforme}{}
+\AtBeginDocument{%
+  \InputIfFileExists{autoria-local.tex}{}{}%
+  \hypersetup{pdftitle={\tituloinforme},pdfauthor={\autorinforme}}%
+}
+\DeclareRobustCommand{\figuraPropia}{\enspace\textit{Fuente: elaboración propia.}}
+\DeclareRobustCommand{\figuraExterna}[2]{\enspace\textit{Fuente: #1}~\cite{#2}.}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{black!4},
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{black!15},
+  breaklines=true,
+  keepspaces=true,
+  showstringspaces=false
+}
+
+\newcommand{\portadainforme}{%
+  \hypersetup{pageanchor=false}
+  \begin{titlepage}
+    \raggedright
+    \IfFileExists{\logoportada}{%
+      \includegraphics[width=70mm,height=20mm,keepaspectratio]{\logoportada}\par
+    }{%
+      {\large Universitat de Barcelona\par}%
+    }
+    \bigskip
+    {\programainforme\par}
+    \medskip
+    {\moduloinforme\par}
+    \vspace{0.17\textheight}
+    {\color{azulub}\rule{19mm}{0.7pt}\par}\medskip
+    {\color{azulub}\Huge\bfseries \tituloinforme\par}
+    \ifx\subtituloinforme\empty\else
+      \medskip {\Large\color{tintaub}\subtituloinforme\par}
+    \fi
+    \vspace{2em}
+    {\large \autorinforme\par}
+    \vfill
+    \ifx\estadoinforme\empty\else
+      {\small\bfseries\color{azulub}\estadoinforme\par}\smallskip
+    \fi
+    {\small\color{tintaub}\fechainforme\par}
+  \end{titlepage}
+  \hypersetup{pageanchor=true}
+}
+
+% Las secciones principales empiezan después de las figuras o tablas pendientes.
+\newcommand{\seccioninforme}[1]{\clearpage\section{#1}}
+
+\newcounter{anexoinforme}
+\newcommand{\anexoinforme}[1]{%
+  \clearpage
+  \refstepcounter{anexoinforme}%
+  \section*{Anexo \theanexoinforme. #1}%
+  \addcontentsline{toc}{section}{Anexo \theanexoinforme. #1}%
+}

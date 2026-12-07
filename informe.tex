@@ -1,0 +1,388 @@
+\documentclass[11pt,a4paper]{article}
+\input{formato-ub}
+\usepackage{longtable}
+\renewcommand{\tituloinforme}{\texorpdfstring{Procesamiento de datos\\con Spark 2.x}{Procesamiento de datos con Spark 2.x}}
+\renewcommand{\subtituloinforme}{Natalidad en Estados Unidos}
+\renewcommand{\programainforme}{Máster de la Universitat de Barcelona}
+\renewcommand{\moduloinforme}{Módulo 1. Herramientas de Big Data\\Bloque 1 · Tema 1 · Actividad individual 3}
+\renewcommand{\fechainforme}{7 de diciembre de 2026}
+\newcommand{\tablaresultados}[4]{%
+  \begin{center}
+    \captionsetup{hypcap=false}\captionof{table}{#1}\smallskip
+    \begin{tabular}{#2}\toprule
+    #3 \\ \midrule#4
+    \end{tabular}
+  \end{center}
+}
+\begin{document}
+\portadainforme
+
+\section*{Resumen}
+\addcontentsline{toc}{section}{Resumen}
+Se analizan 16\,000 registros de natalidad de 2003 a 2008 incluidos en el archivo
+de la actividad. El programa resuelve ocho preguntas con la API de DataFrame y
+con Spark SQL. En la muestra hay 8\,185 niños y 7\,815 niñas. Los nacimientos de
+parto simple presentan el mayor peso medio, 7,152 libras. De los 15\,950
+registros con peso válido, 1\,442 pesan menos de 5,5 libras, el 9,04\,\%.
+Solo 247 registros contienen un código de estado. Los resultados describen el
+archivo del curso y su cobertura.
+\clearpage
+\tableofcontents
+
+\seccioninforme{Datos y método}
+El archivo \texttt{natality.csv} del Campus Virtual contiene 31 columnas.
+Cada fila se trata como un registro de nacimiento. Se usa \texttt{year} como
+año del nacimiento y \texttt{state} como código de estado. En la lectura se
+comprueba el encabezado y se fija el esquema. Los campos vacíos se conservan
+como nulos. Hay 50 pesos, 144 duraciones de gestación y 15\,753 códigos de
+estado ausentes. Las unidades del CSV son libras y semanas.
+
+Para cada pregunta se aplica la misma definición por dos vías. En DataFrame
+se construyen expresiones con filtros y agregaciones. En Spark SQL se
+registra una vista temporal y se expresan las operaciones en sentencias
+\texttt{SELECT} con agrupaciones y, cuando corresponde, uniones. Las dos
+interfaces trabajan sobre el mismo CSV y esquema, de acuerdo con el modelo de
+Spark SQL \cite{spark}. El programa compara las filas ordenadas por claves,
+los recuentos, las medidas y los nulos. Para números de punto flotante aplica
+una tolerancia absoluta y relativa de $10^{-10}$.
+
+El denominador de una media es el número de observaciones válidas de la
+medida. En los cruces de hábitos y de bajo peso se generan todas las
+combinaciones solicitadas. Se indica N/D cuando una media o una tasa carece
+de denominador. Una tasa igual a cero indica que hubo pesos válidos en el
+grupo y que ninguno quedó por debajo del umbral.
+
+\seccioninforme{Recuentos y peso según el tipo de parto}
+\subsection{Pregunta 1. Niños y niñas}
+Se agrupa por \texttt{is\_male}. El recuento de ambos grupos suma 16\,000.
+Los niños representan el 51,16\,\% de los registros.
+\tablaresultados{Nacimientos por sexo registrado}{lr}{Sexo & Registros}{%
+Niños & 8\,185 \\
+Niñas & 7\,815 \\
+\bottomrule
+}
+
+\subsection{Pregunta 2. Peso medio por pluralidad del parto}
+\texttt{plurality} indica el número de bebés del parto. Se ordenan las medias
+de mayor a menor. El peso medio de los partos simples supera al de los partos
+dobles en 2,310 libras. El promedio de los cuádruples proviene de dos
+observaciones válidas y el de los triples, de quince.
+\tablaresultados{Peso medio por pluralidad}{rrr}{Bebés por parto & Pesos válidos & Media (lb)}{%
+1 & 15\,597 & 7,152 \\
+2 & 336 & 4,842 \\
+4 & 2 & 4,063 \\
+3 & 15 & 3,815 \\
+\bottomrule
+}
+
+\subsection{Pregunta 3. Nacimientos por año}
+2006 aporta el mayor número de registros, 6\,281, el 39,26\,\% de la muestra.
+Las diferencias anuales corresponden a la composición del archivo.
+\tablaresultados{Nacimientos por año registrado}{rr}{Año & Registros}{%
+2003 & 59 \\
+2004 & 188 \\
+2005 & 3\,990 \\
+2006 & 6\,281 \\
+2007 & 4\,968 \\
+2008 & 514 \\
+\bottomrule
+}
+
+\seccioninforme{Tabaco, gestación y cobertura geográfica}
+\subsection{Pregunta 4. Peso medio según tabaquismo materno}
+El peso medio es 7,103 libras en el grupo sin tabaquismo registrado y 7,069
+en el grupo con tabaquismo. La diferencia descriptiva es de 0,034 libras.
+\tablaresultados{Peso medio según tabaquismo}{lrr}{Fuma & Pesos válidos & Media (lb)}{%
+No & 14\,358 & 7,103 \\
+Sí & 1\,592 & 7,069 \\
+\bottomrule
+}
+
+\subsection{Pregunta 5. Gestación media por tramo de edad materna}
+El tramo de 20 a 29 años presenta la mayor media, 38,751 semanas. La menor
+media corresponde a madres de 40 años o más, con 38,055 semanas. Los
+denominadores suman 15\,856 duraciones válidas.
+\tablaresultados{Duración de la gestación según la edad materna}{lrr}{Edad (años) & Gestaciones válidas & Media (semanas)}{%
+Menos de 20 & 3\,217 & 38,641 \\
+20–29 & 8\,471 & 38,751 \\
+30–39 & 3\,807 & 38,517 \\
+40 o más & 361 & 38,055 \\
+\bottomrule
+}
+
+\subsection{Pregunta 6. Estados con más nacimientos registrados}
+Tras excluir códigos ausentes se ordenan los estados por recuento
+descendente y por código en caso de empate. El archivo permite recuperar
+nueve de las diez posiciones solicitadas. Pensilvania encabeza los registros
+con estado informado. Los 247 códigos presentes corresponden a 2003 y 2004.
+\tablaresultados{Recuento por estado entre los registros con código}{lr}{Estado & Registros}{%
+PA & 82 \\
+WA & 49 \\
+NY & 48 \\
+FL & 38 \\
+TN & 17 \\
+ID & 5 \\
+KY & 3 \\
+SC & 3 \\
+NH & 2 \\
+\bottomrule
+}
+
+\seccioninforme{Cruces de hábitos y bajo peso}
+\subsection{Pregunta 7. Peso medio según tabaquismo y consumo de alcohol}
+En el CSV, las dos variables toman el mismo valor en cada registro. Se
+conservan las cuatro combinaciones posibles. Los grupos que registran solo
+uno de los dos hábitos carecen de observaciones, así que la media es N/D.
+La coincidencia impide distinguir aquí el efecto individual de cada hábito.
+\tablaresultados{Peso medio por combinación de tabaco y alcohol}{llrr}{Fuma & Bebe & Pesos válidos & Media (lb)}{%
+No & No & 14\,358 & 7,103 \\
+No & Sí & 0 & N/D \\
+Sí & No & 0 & N/D \\
+Sí & Sí & 1\,592 & 7,069 \\
+\bottomrule
+}
+
+\subsection{Pregunta 8. Bajo peso por edad exacta, estado civil y tabaquismo}
+Se calcula para cada edad, categoría de \texttt{mother\_married} y
+categoría de \texttt{cigarette\_use}
+\[
+  100\times \frac{\text{nacimientos con peso inferior a 5,5 libras}}
+                      {\text{nacimientos con peso válido}}.
+\]
+Un peso de 5,5 libras queda fuera del numerador. Las 38 edades observadas
+generan 152 combinaciones. En 131 hay al menos un peso válido y en las 21
+restantes la tasa queda sin definir. Los 1\,442 casos de bajo peso representan
+el 9,04\,\% de los 15\,950 pesos válidos. La tabla del anexo conserva la edad
+individual, el numerador y el denominador para interpretar cada porcentaje.
+Con denominadores pequeños, un solo caso puede modificar mucho la tasa.
+
+\seccioninforme{Verificación y conclusiones}
+Se ejecutaron las dieciséis consultas en Spark 2.4.8 con Python 3.7.12 y Java 1.8.0\_382. Las salidas de DataFrame y Spark SQL coincidieron en las ocho preguntas. El recálculo independiente del CSV confirmó los recuentos, las medias, los porcentajes y los valores nulos.
+
+\begin{center}\begin{tabular}{rrl}\toprule
+Pregunta & Filas por API & DataFrame y SQL \\
+\midrule1 & 2 & Coinciden \\
+2 & 4 & Coinciden \\
+3 & 6 & Coinciden \\
+4 & 2 & Coinciden \\
+5 & 4 & Coinciden \\
+6 & 9 & Coinciden \\
+7 & 4 & Coinciden \\
+8 & 152 & Coinciden \\
+\bottomrule
+\end{tabular}\end{center}
+
+
+La pluralidad del parto muestra diferencias claras en los pesos medios de
+esta muestra, con pocos pesos válidos en los partos de tres y cuatro bebés.
+El recuento por estado está limitado a los 247 registros con código. El cruce
+de tabaco y alcohol muestra dos combinaciones observadas de las cuatro
+posibles. Las medias y tasas describen asociaciones en el archivo, con
+denominadores distintos por grupo y sin ajuste por otras variables.
+
+\clearpage
+\phantomsection
+\addcontentsline{toc}{section}{Bibliografía}
+\begin{thebibliography}{9}
+\bibitem{spark}
+Apache Software Foundation.
+\emph{Spark SQL, DataFrames and Datasets Guide}, documentación de Apache Spark 2.4.8.
+\href{https://archive.apache.org/dist/spark/docs/2.4.8/sql-programming-guide.html}{Documentación oficial de Spark SQL}.
+\end{thebibliography}
+
+\anexoinforme{Reproducción de la ejecución}
+Ejecutar desde el directorio que contiene el programa y la carpeta
+\texttt{datos}. El archivo JSON conserva los resultados sin redondear, la
+auditoría de entrada y el control de coincidencia de ambas APIs.
+\begin{lstlisting}
+SPARK_LOCAL_IP=127.0.0.1 spark-submit --master 'local[2]' \
+  --driver-memory 768m --driver-java-options '-XX:-UseContainerSupport' \
+  --conf spark.ui.enabled=false --conf spark.driver.bindAddress=127.0.0.1 \
+  natalidad.py datos/natality.csv \
+  --salida verificacion/resultados-spark.json
+\end{lstlisting}
+La ejecución se realizó en Ubuntu local. Se fijó la memoria del proceso
+a 768 MiB y se desactivó la lectura de métricas de contenedor de Java 8
+con \texttt{-XX:-UseContainerSupport}, debido a una incompatibilidad con
+la jerarquía cgroups del sistema.
+
+Huella SHA-256 del CSV analizado.
+\begin{lstlisting}
+24e2b1103fec39881c5522ecee49ad171d2e379075b98187a98145429a054d1e
+\end{lstlisting}
+
+\anexoinforme{Tasas de bajo peso por combinación}
+El estado civil indica si la madre figura como casada. La tasa se expresa
+en porcentaje y se redondea a dos decimales. N/D indica denominador cero.
+\small
+\begin{longtable}{rllrrr}
+\caption{Tasas por edad materna, estado civil y tabaquismo}\\
+\toprule
+Edad & Casada & Fuma & Pesos válidos & Bajo peso & Tasa (\%)\\
+\midrule
+\endfirsthead
+\multicolumn{6}{l}{\tablename\ \thetable\ (continuación)}\\
+\toprule
+Edad & Casada & Fuma & Pesos válidos & Bajo peso & Tasa (\%)\\
+\midrule
+\endhead
+\midrule\multicolumn{6}{r}{Continúa en la página siguiente}\\
+\endfoot
+\bottomrule
+\endlastfoot
+12 & No & No & 4 & 1 & 25,00 \\
+12 & No & Sí & 0 & 0 & N/D \\
+12 & Sí & No & 0 & 0 & N/D \\
+12 & Sí & Sí & 0 & 0 & N/D \\
+13 & No & No & 5 & 0 & 0,00 \\
+13 & No & Sí & 0 & 0 & N/D \\
+13 & Sí & No & 0 & 0 & N/D \\
+13 & Sí & Sí & 0 & 0 & N/D \\
+14 & No & No & 49 & 4 & 8,16 \\
+14 & No & Sí & 3 & 0 & 0,00 \\
+14 & Sí & No & 0 & 0 & N/D \\
+14 & Sí & Sí & 0 & 0 & N/D \\
+15 & No & No & 143 & 18 & 12,59 \\
+15 & No & Sí & 16 & 2 & 12,50 \\
+15 & Sí & No & 5 & 1 & 20,00 \\
+15 & Sí & Sí & 0 & 0 & N/D \\
+16 & No & No & 307 & 31 & 10,10 \\
+16 & No & Sí & 31 & 3 & 9,68 \\
+16 & Sí & No & 15 & 1 & 6,67 \\
+16 & Sí & Sí & 1 & 0 & 0,00 \\
+17 & No & No & 513 & 40 & 7,80 \\
+17 & No & Sí & 70 & 10 & 14,29 \\
+17 & Sí & No & 75 & 2 & 2,67 \\
+17 & Sí & Sí & 7 & 1 & 14,29 \\
+18 & No & No & 692 & 65 & 9,39 \\
+18 & No & Sí & 69 & 8 & 11,59 \\
+18 & Sí & No & 100 & 9 & 9,00 \\
+18 & Sí & Sí & 14 & 1 & 7,14 \\
+19 & No & No & 793 & 88 & 11,10 \\
+19 & No & Sí & 94 & 9 & 9,57 \\
+19 & Sí & No & 205 & 14 & 6,83 \\
+19 & Sí & Sí & 27 & 1 & 3,70 \\
+20 & No & No & 732 & 54 & 7,38 \\
+20 & No & Sí & 93 & 7 & 7,53 \\
+20 & Sí & No & 289 & 22 & 7,61 \\
+20 & Sí & Sí & 25 & 3 & 12,00 \\
+21 & No & No & 562 & 47 & 8,36 \\
+21 & No & Sí & 74 & 11 & 14,86 \\
+21 & Sí & No & 320 & 20 & 6,25 \\
+21 & Sí & Sí & 40 & 4 & 10,00 \\
+22 & No & No & 451 & 37 & 8,20 \\
+22 & No & Sí & 44 & 9 & 20,45 \\
+22 & Sí & No & 327 & 21 & 6,42 \\
+22 & Sí & Sí & 32 & 3 & 9,38 \\
+23 & No & No & 434 & 45 & 10,37 \\
+23 & No & Sí & 42 & 4 & 9,52 \\
+23 & Sí & No & 379 & 27 & 7,12 \\
+23 & Sí & Sí & 38 & 3 & 7,89 \\
+24 & No & No & 353 & 37 & 10,48 \\
+24 & No & Sí & 37 & 2 & 5,41 \\
+24 & Sí & No & 412 & 32 & 7,77 \\
+24 & Sí & Sí & 46 & 1 & 2,17 \\
+25 & No & No & 253 & 32 & 12,65 \\
+25 & No & Sí & 30 & 3 & 10,00 \\
+25 & Sí & No & 427 & 30 & 7,03 \\
+25 & Sí & Sí & 54 & 7 & 12,96 \\
+26 & No & No & 203 & 27 & 13,30 \\
+26 & No & Sí & 20 & 1 & 5,00 \\
+26 & Sí & No & 509 & 35 & 6,88 \\
+26 & Sí & Sí & 62 & 5 & 8,06 \\
+27 & No & No & 196 & 21 & 10,71 \\
+27 & No & Sí & 17 & 1 & 5,88 \\
+27 & Sí & No & 510 & 30 & 5,88 \\
+27 & Sí & Sí & 58 & 4 & 6,90 \\
+28 & No & No & 140 & 15 & 10,71 \\
+28 & No & Sí & 11 & 1 & 9,09 \\
+28 & Sí & No & 523 & 45 & 8,60 \\
+28 & Sí & Sí & 55 & 8 & 14,55 \\
+29 & No & No & 113 & 20 & 17,70 \\
+29 & No & Sí & 10 & 1 & 10,00 \\
+29 & Sí & No & 548 & 45 & 8,21 \\
+29 & Sí & Sí & 51 & 2 & 3,92 \\
+30 & No & No & 95 & 13 & 13,68 \\
+30 & No & Sí & 8 & 0 & 0,00 \\
+30 & Sí & No & 460 & 46 & 10,00 \\
+30 & Sí & Sí & 52 & 5 & 9,62 \\
+31 & No & No & 88 & 9 & 10,23 \\
+31 & No & Sí & 5 & 0 & 0,00 \\
+31 & Sí & No & 437 & 28 & 6,41 \\
+31 & Sí & Sí & 46 & 1 & 2,17 \\
+32 & No & No & 69 & 7 & 10,14 \\
+32 & No & Sí & 10 & 1 & 10,00 \\
+32 & Sí & No & 390 & 32 & 8,21 \\
+32 & Sí & Sí & 38 & 2 & 5,26 \\
+33 & No & No & 84 & 16 & 19,05 \\
+33 & No & Sí & 6 & 0 & 0,00 \\
+33 & Sí & No & 329 & 32 & 9,73 \\
+33 & Sí & Sí & 30 & 1 & 3,33 \\
+34 & No & No & 50 & 5 & 10,00 \\
+34 & No & Sí & 4 & 0 & 0,00 \\
+34 & Sí & No & 295 & 35 & 11,86 \\
+34 & Sí & Sí & 34 & 4 & 11,76 \\
+35 & No & No & 58 & 5 & 8,62 \\
+35 & No & Sí & 5 & 1 & 20,00 \\
+35 & Sí & No & 271 & 18 & 6,64 \\
+35 & Sí & Sí & 44 & 7 & 15,91 \\
+36 & No & No & 50 & 7 & 14,00 \\
+36 & No & Sí & 10 & 1 & 10,00 \\
+36 & Sí & No & 231 & 20 & 8,66 \\
+36 & Sí & Sí & 33 & 3 & 9,09 \\
+37 & No & No & 30 & 4 & 13,33 \\
+37 & No & Sí & 3 & 2 & 66,67 \\
+37 & Sí & No & 180 & 24 & 13,33 \\
+37 & Sí & Sí & 29 & 2 & 6,90 \\
+38 & No & No & 39 & 6 & 15,38 \\
+38 & No & Sí & 6 & 0 & 0,00 \\
+38 & Sí & No & 154 & 16 & 10,39 \\
+38 & Sí & Sí & 14 & 0 & 0,00 \\
+39 & No & No & 18 & 2 & 11,11 \\
+39 & No & Sí & 1 & 0 & 0,00 \\
+39 & Sí & No & 115 & 9 & 7,83 \\
+39 & Sí & Sí & 8 & 2 & 25,00 \\
+40 & No & No & 26 & 3 & 11,54 \\
+40 & No & Sí & 2 & 1 & 50,00 \\
+40 & Sí & No & 71 & 11 & 15,49 \\
+40 & Sí & Sí & 9 & 1 & 11,11 \\
+41 & No & No & 15 & 3 & 20,00 \\
+41 & No & Sí & 0 & 0 & N/D \\
+41 & Sí & No & 65 & 4 & 6,15 \\
+41 & Sí & Sí & 9 & 0 & 0,00 \\
+42 & No & No & 11 & 2 & 18,18 \\
+42 & No & Sí & 0 & 0 & N/D \\
+42 & Sí & No & 52 & 7 & 13,46 \\
+42 & Sí & Sí & 2 & 0 & 0,00 \\
+43 & No & No & 4 & 0 & 0,00 \\
+43 & No & Sí & 3 & 1 & 33,33 \\
+43 & Sí & No & 30 & 1 & 3,33 \\
+43 & Sí & Sí & 6 & 1 & 16,67 \\
+44 & No & No & 6 & 1 & 16,67 \\
+44 & No & Sí & 0 & 0 & N/D \\
+44 & Sí & No & 14 & 1 & 7,14 \\
+44 & Sí & Sí & 2 & 0 & 0,00 \\
+45 & No & No & 5 & 1 & 20,00 \\
+45 & No & Sí & 0 & 0 & N/D \\
+45 & Sí & No & 11 & 2 & 18,18 \\
+45 & Sí & Sí & 1 & 0 & 0,00 \\
+46 & No & No & 1 & 0 & 0,00 \\
+46 & No & Sí & 0 & 0 & N/D \\
+46 & Sí & No & 6 & 1 & 16,67 \\
+46 & Sí & Sí & 1 & 0 & 0,00 \\
+47 & No & No & 1 & 0 & 0,00 \\
+47 & No & Sí & 0 & 0 & N/D \\
+47 & Sí & No & 5 & 1 & 20,00 \\
+47 & Sí & Sí & 0 & 0 & N/D \\
+48 & No & No & 0 & 0 & N/D \\
+48 & No & Sí & 0 & 0 & N/D \\
+48 & Sí & No & 2 & 1 & 50,00 \\
+48 & Sí & Sí & 0 & 0 & N/D \\
+50 & No & No & 1 & 1 & 100,00 \\
+50 & No & Sí & 0 & 0 & N/D \\
+50 & Sí & No & 2 & 1 & 50,00 \\
+50 & Sí & Sí & 0 & 0 & N/D \\
+
+
+\end{longtable}
+\end{document}
