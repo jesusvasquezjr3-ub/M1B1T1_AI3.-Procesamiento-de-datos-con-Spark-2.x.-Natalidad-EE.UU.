@@ -8,10 +8,12 @@
 \renewcommand{\fechainforme}{7 de diciembre de 2026}
 \newcommand{\tablaresultados}[4]{%
   \begin{center}
+    \begin{minipage}{\linewidth}\centering
     \captionsetup{hypcap=false}\captionof{table}{#1}\smallskip
     \begin{tabular}{#2}\toprule
     #3 \\ \midrule#4
     \end{tabular}
+    \end{minipage}
   \end{center}
 }
 \begin{document}
@@ -19,55 +21,124 @@
 
 \section*{Resumen}
 \addcontentsline{toc}{section}{Resumen}
-Se analizan 16\,000 registros de natalidad de 2003 a 2008 incluidos en el archivo
-de la actividad. El programa resuelve ocho preguntas con la API de DataFrame y
-con Spark SQL. En la muestra hay 8\,185 niños y 7\,815 niñas. Los nacimientos de
-parto simple presentan el mayor peso medio, 7,152 libras. De los 15\,950
-registros con peso válido, 1\,442 pesan menos de 5,5 libras, el 9,04\,\%.
-Solo 247 registros contienen un código de estado. Los resultados describen el
-archivo del curso y su cobertura.
+Este informe responde ocho preguntas sobre los 16\,000 registros de natalidad
+de 2003 a 2008 que contiene el archivo de la actividad. Cada pregunta se
+resolvió dos veces, con la API de DataFrame y con Spark SQL, y el programa
+solo guarda los resultados cuando ambas vías coinciden. La muestra incluye
+8\,185 niños y 7\,815 niñas. El tipo de parto es la variable que más separa
+los pesos medios: los nacimientos de parto simple promedian 7,152 libras,
+2,310 más que los de parto doble. De los 15\,950 registros con peso válido,
+1\,442 quedan por debajo de 5,5 libras, el 9,04\,\%. Esa proporción es mayor
+entre madres no casadas y entre madres de 40 años o más. Dos rasgos del
+archivo condicionan la lectura: solo 247 registros conservan el código de
+estado, y las variables de tabaco y alcohol toman el mismo valor en todas
+las filas. Por eso los resultados describen este archivo y no permiten
+generalizar a la natalidad del país.
 \clearpage
 \tableofcontents
 
-\seccioninforme{Datos y método}
-El archivo \texttt{natality.csv} del Campus Virtual contiene 31 columnas.
-Cada fila se trata como un registro de nacimiento. Se usa \texttt{year} como
-año del nacimiento y \texttt{state} como código de estado. En la lectura se
-comprueba el encabezado y se fija el esquema. Los campos vacíos se conservan
-como nulos. Hay 50 pesos, 144 duraciones de gestación y 15\,753 códigos de
-estado ausentes. Las unidades del CSV son libras y semanas.
+\seccioninforme{Introducción y objetivos}
+La actividad plantea un caso práctico de análisis exploratorio con Spark 2.x
+sobre un extracto de registros de nacimiento de Estados Unidos. El objetivo
+técnico es leer un CSV con un esquema explícito, resolver consultas de
+recuento, media y proporción, y comprobar que la API de DataFrame y Spark SQL
+producen las mismas respuestas. El objetivo analítico es describir la
+muestra: cómo se reparten los nacimientos por sexo, año y estado, y cómo
+varían el peso al nacer y la duración de la gestación según el tipo de
+parto, la edad materna y los hábitos registrados.
 
-Para cada pregunta se aplica la misma definición por dos vías. En DataFrame
-se construyen expresiones con filtros y agregaciones. En Spark SQL se
-registra una vista temporal y se expresan las operaciones en sentencias
-\texttt{SELECT} con agrupaciones y, cuando corresponde, uniones. Las dos
-interfaces trabajan sobre el mismo CSV y esquema, de acuerdo con el modelo de
-Spark SQL \cite{spark}. El programa compara las filas ordenadas por claves,
-los recuentos, las medidas y los nulos. Para números de punto flotante aplica
-una tolerancia absoluta y relativa de $10^{-10}$.
+El informe sigue el orden de las preguntas. La sección~\ref{sec:datos} describe los datos,
+las decisiones de lectura y la forma en que se implementó cada consulta. Las
+secciones~\ref{sec:recuentos} a~\ref{sec:cruces} presentan los resultados con su tabla y una lectura breve de
+cada uno. La sección~\ref{sec:verificacion} explica cómo se verificaron, y la~\ref{sec:conclusiones} reúne las
+limitaciones y las conclusiones. Los anexos contienen el comando de
+ejecución y la tabla completa de la pregunta~8.
 
-El denominador de una media es el número de observaciones válidas de la
-medida. En los cruces de hábitos y de bajo peso se generan todas las
-combinaciones solicitadas. Se indica N/D cuando una media o una tasa carece
-de denominador. Una tasa igual a cero indica que hubo pesos válidos en el
-grupo y que ninguno quedó por debajo del umbral.
+\seccioninforme{Datos y método}\label{sec:datos}
+\subsection{Archivo y variables}
+El archivo \texttt{natality.csv} del Campus Virtual contiene 16\,000 filas y
+31 columnas. Cada fila se trata como un registro de nacimiento. El
+diccionario de campos que acompaña al archivo describe cada columna y fija
+las unidades: el peso del recién nacido está en libras y la gestación, en
+semanas. Para este análisis se usan \texttt{year} como año del nacimiento,
+\texttt{is\_male} como sexo, \texttt{plurality} como número de bebés del
+parto, \texttt{mother\_age}, \texttt{mother\_married},
+\texttt{gestation\_weeks}, \texttt{cigarette\_use}, \texttt{alcohol\_use} y
+\texttt{state}.
 
-\seccioninforme{Recuentos y peso según el tipo de parto}
+El mismo diccionario advierte de dos restricciones de cobertura. El código
+de estado deja de informarse en los registros posteriores a 2004, y el
+consumo de cigarrillos solo está disponible desde 2003. La primera
+restricción explica directamente el resultado de la pregunta~6.
+
+\subsection{Lectura y tratamiento de nulos}
+El programa comprueba que el encabezado coincida con las 31 columnas
+esperadas antes de leer el archivo. Después aplica un esquema fijo, con
+booleanos, enteros, texto y un \texttt{double} para el peso, y usa el modo
+\texttt{FAILFAST}, de modo que una fila mal formada detiene la ejecución en
+lugar de convertirse silenciosamente en nulos. Los campos vacíos se conservan
+como nulos y no se imputan. En la muestra faltan 50 pesos, 144 duraciones de
+gestación y 15\,753 códigos de estado.
+
+Cada media usa como denominador el número de observaciones válidas de la
+medida, y las tablas lo muestran junto al resultado para que se vea en
+cuántos registros se apoya cada valor. Cuando una media o una tasa carece de denominador, la
+tabla indica N/D. Una tasa igual a cero indica que el grupo tenía pesos
+válidos y ninguno quedó por debajo del umbral.
+
+\subsection{Implementación con DataFrame y Spark SQL}
+Las dos interfaces trabajan sobre el mismo DataFrame en caché. En la vía de
+DataFrame, cada pregunta se expresa con filtros, agrupaciones y agregaciones
+encadenadas. En la vía SQL, ese mismo DataFrame se registra como vista
+temporal con \texttt{createOrReplaceTempView} y se consulta con
+\texttt{spark.sql}, que devuelve el resultado como DataFrame \cite{spark}.
+Ambas rutas comparten el motor: Spark SQL convierte tanto una consulta SQL
+como una expresión de DataFrame en un plan lógico, que Catalyst analiza y
+optimiza antes de elegir el plan físico \cite[§3.1, §4.3]{armbrust}. Por
+tanto, las diferencias entre vías solo pueden venir de cómo se formula cada
+consulta, que es justamente lo que la comparación pone a prueba.
+
+Los códigos~\ref{cod:df} y~\ref{cod:sql} recogen la pregunta~2 en ambas formas.
+
+\begin{lstlisting}[language=Python,caption={Pregunta 2 con la API de DataFrame},label=cod:df]
+peso_parto = (datos.where(F.col("plurality").isNotNull()).groupBy("plurality")
+              .agg(F.count(peso).alias("n_peso"), F.avg(peso).alias("media_lb"))
+              .orderBy(F.desc("media_lb"), F.asc("plurality")))
+\end{lstlisting}
+
+\begin{lstlisting}[language=SQL,caption={Pregunta 2 con Spark SQL},label=cod:sql]
+SELECT plurality, COUNT(weight_pounds) AS n_peso,
+       AVG(weight_pounds) AS media_lb FROM natalidad
+WHERE plurality IS NOT NULL GROUP BY plurality
+ORDER BY media_lb DESC, plurality
+\end{lstlisting}
+
+En las preguntas~7 y~8, las combinaciones sin registros se generan con un
+producto cartesiano de valores booleanos y edades observadas, y se unen a
+los recuentos con una unión externa izquierda que completa con cero.
+
+\seccioninforme{Recuentos y peso según el tipo de parto}\label{sec:recuentos}
 \subsection{Pregunta 1. Niños y niñas}
-Se agrupa por \texttt{is\_male}. El recuento de ambos grupos suma 16\,000.
-Los niños representan el 51,16\,\% de los registros.
-\tablaresultados{Nacimientos por sexo registrado}{lr}{Sexo & Registros}{%
+La agrupación por \texttt{is\_male} reparte los 16\,000 registros en 8\,185
+niños y 7\,815 niñas, sin valores nulos (tabla~\ref{tab:sexo}). Los niños
+representan el 51,16\,\% de la muestra, lo que equivale a unos 104,7
+nacimientos de niño por cada 100 de niña.
+\tablaresultados{Nacimientos por sexo registrado\label{tab:sexo}}{lr}{Sexo & Registros}{%
 Niños & 8\,185 \\
 Niñas & 7\,815 \\
 \bottomrule
 }
 
 \subsection{Pregunta 2. Peso medio por pluralidad del parto}
-\texttt{plurality} indica el número de bebés del parto. Se ordenan las medias
-de mayor a menor. El peso medio de los partos simples supera al de los partos
-dobles en 2,310 libras. El promedio de los cuádruples proviene de dos
-observaciones válidas y el de los triples, de quince.
-\tablaresultados{Peso medio por pluralidad}{rrr}{Bebés por parto & Pesos válidos & Media (lb)}{%
+La variable \texttt{plurality} indica cuántos bebés nacieron en el mismo
+parto. La tabla~\ref{tab:partos} ordena las medias de mayor a menor. El
+contraste principal está entre partos simples y múltiples: los simples
+promedian 7,152 libras y los dobles 4,842, una diferencia de 2,310 libras.
+Los partos de tres y cuatro bebés también quedan muy por debajo, aunque su
+orden relativo no es fiable. La media de los cuádruples procede de dos
+observaciones válidas y la de los triples, de quince, así que un solo
+registro puede alterar la posición de cada grupo.
+\tablaresultados{Peso medio por pluralidad\label{tab:partos}}{rrr}{Bebés por parto & Pesos válidos & Media (lb)}{%
 1 & 15\,597 & 7,152 \\
 2 & 336 & 4,842 \\
 4 & 2 & 4,063 \\
@@ -76,9 +147,13 @@ observaciones válidas y el de los triples, de quince.
 }
 
 \subsection{Pregunta 3. Nacimientos por año}
-2006 aporta el mayor número de registros, 6\,281, el 39,26\,\% de la muestra.
-Las diferencias anuales corresponden a la composición del archivo.
-\tablaresultados{Nacimientos por año registrado}{rr}{Año & Registros}{%
+El archivo no reparte los registros de forma homogénea entre años
+(tabla~\ref{tab:anios}). Entre 2005 y 2007 se concentra el 95,24\,\% de la
+muestra, y 2006 es el año con más registros, 6\,281, el 39,26\,\%. En cambio,
+2003 y 2004 suman solo 247 registros, el 1,54\,\%. Estas diferencias reflejan
+cómo se construyó el archivo y no deben leerse como una evolución de la
+natalidad.
+\tablaresultados{Nacimientos por año registrado\label{tab:anios}}{rr}{Año & Registros}{%
 2003 & 59 \\
 2004 & 188 \\
 2005 & 3\,990 \\
@@ -90,19 +165,29 @@ Las diferencias anuales corresponden a la composición del archivo.
 
 \seccioninforme{Tabaco, gestación y cobertura geográfica}
 \subsection{Pregunta 4. Peso medio según tabaquismo materno}
-El peso medio es 7,103 libras en el grupo sin tabaquismo registrado y 7,069
-en el grupo con tabaquismo. La diferencia descriptiva es de 0,034 libras.
-\tablaresultados{Peso medio según tabaquismo}{lrr}{Fuma & Pesos válidos & Media (lb)}{%
+El 9,98\,\% de los pesos válidos corresponde a madres registradas como
+fumadoras. En la tabla~\ref{tab:tabaco}, el peso medio es 7,103 libras en el
+grupo sin tabaquismo registrado y 7,069 en el grupo con tabaquismo. La
+diferencia, de 0,034 libras, es pequeña. Al ser una comparación de medias
+sin ajuste, no separa el tabaco de otras características de las madres, y
+la pregunta~7 muestra además que en este archivo la variable coincide con
+la de alcohol.
+\tablaresultados{Peso medio según tabaquismo\label{tab:tabaco}}{lrr}{Fuma & Pesos válidos & Media (lb)}{%
 No & 14\,358 & 7,103 \\
 Sí & 1\,592 & 7,069 \\
 \bottomrule
 }
 
 \subsection{Pregunta 5. Gestación media por tramo de edad materna}
-El tramo de 20 a 29 años presenta la mayor media, 38,751 semanas. La menor
-media corresponde a madres de 40 años o más, con 38,055 semanas. Los
-denominadores suman 15\,856 duraciones válidas.
-\tablaresultados{Duración de la gestación según la edad materna}{lrr}{Edad (años) & Gestaciones válidas & Media (semanas)}{%
+Para esta pregunta se agrupa la edad de la madre en cuatro tramos: menos de
+20 años, de 20 a 29, de 30 a 39 y 40 o más. Los denominadores suman 15\,856
+duraciones válidas, que son los 16\,000 registros menos las 144 gestaciones
+ausentes. Según la tabla~\ref{tab:gestacion}, la media más alta corresponde
+al tramo de 20 a 29 años, con 38,751 semanas, y la más baja al de 40 años o
+más, con 38,055. La distancia entre ambos extremos es de 0,696 semanas, es
+decir, menos de cinco días, y el tramo de mayor edad es también el de menor
+tamaño, con 361 observaciones.
+\tablaresultados{Duración de la gestación según la edad materna\label{tab:gestacion}}{lrr}{Edad (años) & Gestaciones válidas & Media (semanas)}{%
 Menos de 20 & 3\,217 & 38,641 \\
 20–29 & 8\,471 & 38,751 \\
 30–39 & 3\,807 & 38,517 \\
@@ -111,11 +196,17 @@ Menos de 20 & 3\,217 & 38,641 \\
 }
 
 \subsection{Pregunta 6. Estados con más nacimientos registrados}
-Tras excluir códigos ausentes se ordenan los estados por recuento
-descendente y por código en caso de empate. El archivo permite recuperar
-nueve de las diez posiciones solicitadas. Pensilvania encabeza los registros
-con estado informado. Los 247 códigos presentes corresponden a 2003 y 2004.
-\tablaresultados{Recuento por estado entre los registros con código}{lr}{Estado & Registros}{%
+Tras excluir los códigos ausentes, los estados se ordenan por recuento
+descendente y, en caso de empate, por código. El resultado está limitado
+por la cobertura descrita en la sección~\ref{sec:datos}: los 247 registros con código
+corresponden a 2003 y 2004, los únicos años en que el campo se informa.
+Con tan pocas filas, el archivo solo permite recuperar nueve de las diez
+posiciones solicitadas (tabla~\ref{tab:estados}). Pensilvania encabeza la
+lista con 82 registros, un tercio de los que tienen estado, y los cuatro
+primeros estados reúnen el 87,85\,\%. Este orden describe los registros de
+2003 y 2004 incluidos en el archivo, no la distribución de nacimientos por
+estado.
+\tablaresultados{Recuento por estado entre los registros con código\label{tab:estados}}{lr}{Estado & Registros}{%
 PA & 82 \\
 WA & 49 \\
 NY & 48 \\
@@ -128,13 +219,18 @@ NH & 2 \\
 \bottomrule
 }
 
-\seccioninforme{Cruces de hábitos y bajo peso}
+\seccioninforme{Cruces de hábitos y bajo peso}\label{sec:cruces}
 \subsection{Pregunta 7. Peso medio según tabaquismo y consumo de alcohol}
-En el CSV, las dos variables toman el mismo valor en cada registro. Se
-conservan las cuatro combinaciones posibles. Los grupos que registran solo
-uno de los dos hábitos carecen de observaciones, así que la media es N/D.
-La coincidencia impide distinguir aquí el efecto individual de cada hábito.
-\tablaresultados{Peso medio por combinación de tabaco y alcohol}{llrr}{Fuma & Bebe & Pesos válidos & Media (lb)}{%
+Al cruzar ambas variables aparece una particularidad del archivo: en los
+16\,000 registros, \texttt{cigarette\_use} y \texttt{alcohol\_use} toman
+exactamente el mismo valor. La tabla~\ref{tab:habitos} conserva las cuatro
+combinaciones posibles, pero las dos que registran un solo hábito carecen de
+observaciones y su media queda como N/D. Las dos combinaciones observadas
+reproducen las medias de la pregunta~4. Con estos datos no es posible
+distinguir el efecto del tabaco del efecto del alcohol. La coincidencia
+podría deberse a la preparación del extracto, pero el archivo no permite
+comprobarlo.
+\tablaresultados{Peso medio por combinación de tabaco y alcohol\label{tab:habitos}}{llrr}{Fuma & Bebe & Pesos válidos & Media (lb)}{%
 No & No & 14\,358 & 7,103 \\
 No & Sí & 0 & N/D \\
 Sí & No & 0 & N/D \\
@@ -143,20 +239,68 @@ Sí & Sí & 1\,592 & 7,069 \\
 }
 
 \subsection{Pregunta 8. Bajo peso por edad exacta, estado civil y tabaquismo}
-Se calcula para cada edad, categoría de \texttt{mother\_married} y
-categoría de \texttt{cigarette\_use}
+Para cada edad, categoría de \texttt{mother\_married} y categoría de
+\texttt{cigarette\_use} se calcula
 \[
   100\times \frac{\text{nacimientos con peso inferior a 5,5 libras}}
                       {\text{nacimientos con peso válido}}.
 \]
-Un peso de 5,5 libras queda fuera del numerador. Las 38 edades observadas
-generan 152 combinaciones. En 131 hay al menos un peso válido y en las 21
-restantes la tasa queda sin definir. Los 1\,442 casos de bajo peso representan
-el 9,04\,\% de los 15\,950 pesos válidos. La tabla del anexo conserva la edad
-individual, el numerador y el denominador para interpretar cada porcentaje.
-Con denominadores pequeños, un solo caso puede modificar mucho la tasa.
+Un peso de exactamente 5,5 libras queda fuera del numerador. Las edades
+observadas van de 12 a 50 años y suman 38 valores distintos, que generan
+152 combinaciones. En 131 hay al menos un peso válido y en las 21 restantes
+la tasa queda sin definir. En conjunto, los 1\,442 casos de bajo peso
+representan el 9,04\,\% de los 15\,950 pesos válidos. La tabla~\ref{tab:bajo-completa}, en el
+anexo~2, conserva la edad individual, el numerador y el denominador de cada
+porcentaje.
 
-\seccioninforme{Verificación y conclusiones}
+Esa tabla es difícil de interpretar celda a celda. Treinta y cuatro
+combinaciones tienen entre uno y nueve pesos válidos, y en ellas un solo
+caso puede mover la tasa varios puntos. Para leer las tendencias, las
+tablas~\ref{tab:bajo-grupos} y~\ref{tab:bajo-tramos} suman los numeradores y
+denominadores de esa misma tabla, primero por estado civil y tabaquismo y
+después por los tramos de edad de la pregunta~5. Son agregaciones de las
+152 filas calculadas por Spark, no consultas adicionales.
+\tablaresultados{Bajo peso por estado civil y tabaquismo, todas las edades\label{tab:bajo-grupos}}{llrrr}{Casada & Fuma & Pesos válidos & Bajo peso & Tasa (\%)}{%
+No & No & 6\,594 & 667 & 10,12 \\
+No & Sí & 724 & 79 & 10,91 \\
+Sí & No & 7\,764 & 624 & 8,04 \\
+Sí & Sí & 868 & 72 & 8,29 \\
+\bottomrule
+}
+
+Al agregar, el estado civil marca una diferencia mayor que el tabaco. Entre
+madres no casadas, la proporción de bajo peso es del 10,12\,\% sin tabaquismo
+y del 10,91\,\% con tabaquismo, mientras que entre madres casadas es del
+8,04\,\% y del 8,29\,\%, respectivamente. Dentro de cada estado civil, las
+fumadoras presentan una tasa algo mayor, pero los grupos de fumadoras son
+pequeños, con 724 y 868 pesos válidos.
+\tablaresultados{Bajo peso por tramo de edad materna\label{tab:bajo-tramos}}{lrrr}{Edad (años) & Pesos válidos & Bajo peso & Tasa (\%)}{%
+Menos de 20 & 3\,238 & 309 & 9,54 \\
+20–29 & 8\,520 & 722 & 8,47 \\
+30–39 & 3\,829 & 366 & 9,56 \\
+40 o más & 363 & 45 & 12,40 \\
+\bottomrule
+}
+
+Por edad, la tasa más baja corresponde al tramo de 20 a 29 años, con un
+8,47\,\%, y la más alta al de 40 años o más, con un 12,40\,\%. Este último
+valor se apoya en 45 casos sobre 363 pesos, de modo que conviene tratarlo
+como una señal descriptiva y no como una estimación precisa.
+
+\seccioninforme{Verificación de los resultados}\label{sec:verificacion}
+Los resultados pasaron por tres controles antes de incorporarse al informe.
+El primero compara las dos APIs pregunta a pregunta. El programa ordena las
+filas por sus claves y compara recuentos, medias, tasas y nulos. Para los
+números de punto flotante admite una tolerancia absoluta y relativa de
+$10^{-10}$, y si alguna pregunta no coincide se detiene sin escribir el
+JSON. El segundo control verifica la coherencia interna de los totales: los
+recuentos por sexo y por año deben sumar 16\,000, los estados 247 y los
+denominadores de la pregunta~8, 15\,950, y ningún numerador puede superar a
+su denominador. El tercero repite todos los cálculos con la biblioteca
+estándar de Python, leyendo el CSV directamente y sin Spark, y compara el
+resultado con el JSON generado. Además, el JSON registra la huella SHA-256
+del CSV para garantizar que todos los cálculos parten del mismo archivo.
+
 Se ejecutaron las dieciséis consultas en Spark 2.4.8 con Python 3.7.12 y Java 1.8.0\_382. Las salidas de DataFrame y Spark SQL coincidieron en las ocho preguntas. El recálculo independiente del CSV confirmó los recuentos, las medias, los porcentajes y los valores nulos.
 
 \begin{center}\begin{tabular}{rrl}\toprule
@@ -173,12 +317,35 @@ Pregunta & Filas por API & DataFrame y SQL \\
 \end{tabular}\end{center}
 
 
-La pluralidad del parto muestra diferencias claras en los pesos medios de
-esta muestra, con pocos pesos válidos en los partos de tres y cuatro bebés.
-El recuento por estado está limitado a los 247 registros con código. El cruce
-de tabaco y alcohol muestra dos combinaciones observadas de las cuatro
-posibles. Las medias y tasas describen asociaciones en el archivo, con
-denominadores distintos por grupo y sin ajuste por otras variables.
+\seccioninforme{Limitaciones y conclusiones}\label{sec:conclusiones}
+\subsection{Limitaciones}
+Los resultados deben leerse con cuatro reservas. Primero, el archivo es un
+extracto cuya forma de selección no se documenta, y su reparto por años es
+muy desigual, por lo que no representa la natalidad de Estados Unidos en
+el periodo. Segundo, el código de estado solo existe en 247 registros de
+2003 y 2004, lo que deja la pregunta~6 con nueve estados y una base muy
+estrecha. Tercero, la coincidencia total entre tabaco y alcohol impide
+atribuir diferencias a uno u otro hábito. Por último, todas las medidas son
+descriptivas: comparan grupos de tamaños muy distintos y no ajustan por
+otras variables, como la pluralidad del parto, que en la pregunta~2 aparece
+muy asociada al peso.
+
+\subsection{Conclusiones}
+Spark 2.4.8 permitió resolver las ocho preguntas con dos formulaciones
+independientes que llegaron a las mismas cifras, y un recálculo sin Spark
+confirmó esas cifras a partir del CSV. Desde el punto de vista técnico,
+fijar el esquema, conservar los nulos y construir explícitamente las
+combinaciones vacías fue lo que permitió que DataFrame y SQL fueran
+comparables fila a fila.
+
+En cuanto a los datos, la pluralidad del parto es la variable con mayor
+diferencia de peso medio en esta muestra, aunque los grupos de tres y
+cuatro bebés tienen muy pocos pesos válidos. La gestación media apenas
+varía entre tramos de edad. La proporción de bajo peso es mayor entre
+madres no casadas y en el tramo de 40 años o más, y algo mayor entre
+fumadoras dentro de cada estado civil. Estas asociaciones describen el
+archivo del curso y sus limitaciones de cobertura, y no sustentan
+conclusiones causales.
 
 \clearpage
 \phantomsection
@@ -188,6 +355,13 @@ denominadores distintos por grupo y sin ajuste por otras variables.
 Apache Software Foundation.
 \emph{Spark SQL, DataFrames and Datasets Guide}, documentación de Apache Spark 2.4.8.
 \href{https://archive.apache.org/dist/spark/docs/2.4.8/sql-programming-guide.html}{Documentación oficial de Spark SQL}.
+\bibitem{armbrust}
+M.~Armbrust, R.~S. Xin, C.~Lian, Y.~Huai, D.~Liu, J.~K. Bradley, X.~Meng,
+T.~Kaftan, M.~J. Franklin, A.~Ghodsi y M.~Zaharia,
+\enquote{Spark SQL: Relational data processing in Spark},
+en \emph{Proc. 2015 ACM SIGMOD Int. Conf. Management of Data}, Melbourne,
+Australia, 2015, pp.~1383--1394.
+Disponible en: \url{https://people.csail.mit.edu/matei/papers/2015/sigmod_spark_sql.pdf}
 \end{thebibliography}
 
 \anexoinforme{Reproducción de la ejecución}
@@ -216,7 +390,7 @@ El estado civil indica si la madre figura como casada. La tasa se expresa
 en porcentaje y se redondea a dos decimales. N/D indica denominador cero.
 \small
 \begin{longtable}{rllrrr}
-\caption{Tasas por edad materna, estado civil y tabaquismo}\\
+\caption{Tasas por edad materna, estado civil y tabaquismo}\label{tab:bajo-completa}\\
 \toprule
 Edad & Casada & Fuma & Pesos válidos & Bajo peso & Tasa (\%)\\
 \midrule
